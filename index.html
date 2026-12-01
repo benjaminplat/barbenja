@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0e1013">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BarBenja">
+  <title>BarBenja</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="balk">
+    <span class="logo">Bar<b>Benja</b></span>
+  </header>
+
+  <div id="update" class="update" hidden>
+    <span>Nieuwe versie beschikbaar</span>
+    <button id="update-knop" class="knop klein primair">Verversen</button>
+  </div>
+
+  <main id="main"><p class="laden">Laden…</p></main>
+
+  <div id="timer" class="timer" hidden>
+    <span id="timer-tijd">Rust</span>
+    <span class="timer-knoppen">
+      <button data-timer="-15" aria-label="15 seconden minder">−15</button>
+      <button data-timer="15" aria-label="15 seconden meer">+15</button>
+      <button data-timer="stop" aria-label="Timer stoppen">✕</button>
+    </span>
+  </div>
+
+  <nav class="nav" aria-label="Hoofdmenu">
+    <a href="#vandaag" data-view="vandaag">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2M19 12h2M6 8v8M18 8v8M9 6v12M15 6v12M9 12h6"/></svg>
+      <span>Vandaag</span>
+    </a>
+    <a href="#schema" data-view="schema">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+      <span>Schema</span>
+    </a>
+    <a href="#voortgang" data-view="voortgang">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-4 3 3 5-6"/></svg>
+      <span>Voortgang</span>
+    </a>
+    <a href="#instellingen" data-view="instellingen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span>Instellingen</span>
+    </a>
+  </nav>
+
+  <dialog id="dlg"></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

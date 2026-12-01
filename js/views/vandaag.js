@@ -1,0 +1,238 @@
+import { S, lopendeSessie, oefening, setsVan, afgerondeSessies, dagenGesorteerd, bewaar, verwijder, nieuwId } from '../store.js';
+import { doelVoor, volgendeDag, startSessie, rondAf, pauzeFactor, dagenSindsLaatste } from '../progressie.js';
+import { esc, getal, leesGetal, tijdKort, sindsTekst, toast, startTimer, stopTimer } from '../ui.js';
+import { ELASTIEKEN } from '../schema.js';
+import { exporteer } from './instellingen.js';
+
+const BACKUP_HERINNERING_DAGEN = 14;
+let gekozenDagId = null;
+
+export function html() {
+  const s = lopendeSessie();
+  return s ? sessieHtml(s) : startHtml();
+}
+
+// ---------- geen lopende sessie: voorbereiden ----------
+function meldingenHtml() {
+  const uit = [];
+  if (pauzeFactor() < 1) {
+    uit.push(`<p class="melding">Langer dan ${esc(S.inst.pauzeDagen)} dagen niet getraind: de gewichten staan deze keer 10% lager.</p>`);
+  }
+  const aantal = afgerondeSessies().length;
+  if (!aantal) {
+    uit.push('<p class="melding">Eerste keer: vul bij elke oefening je gewicht in. Daarna stelt de app zelf de gewichten voor.</p>');
+  }
+  const laatste = S.inst.laatsteExport ? new Date(S.inst.laatsteExport).getTime() : 0;
+  if (aantal >= 3 && Date.now() - laatste > BACKUP_HERINNERING_DAGEN * 864e5) {
+    uit.push(`<div class="melding rij"><span>${laatste ? 'Je laatste backup is meer dan twee weken oud.' : 'Je hebt nog geen backup gemaakt.'}</span>
+      <button class="knop klein" data-actie="backup">Backup</button></div>`);
+  }
+  return uit.join('');
+}
+
+function startHtml() {
+  const dagen = dagenGesorteerd();
+  if (!dagen.length) {
+    return `<section class="leeg"><p>Er staat nog geen schema.</p><a class="knop" href="#schema">Naar schema</a></section>`;
+  }
+  const volgende = volgendeDag();
+  const dag = dagen.find((d) => d.id === gekozenDagId) ?? volgende;
+  const laatste = afgerondeSessies().at(-1);
+  const sub = laatste
+    ? `Laatste training ${sindsTekst(dagenSindsLaatste())}: ${esc(laatste.dagNaam)}`
+    : 'Nog geen trainingen gelogd';
+  const oefs = dag.oefeningen.map(oefening).filter(Boolean);
+
+  return `
+  <section class="kop">
+    <p class="eyebrow">${dag.id === volgende.id ? 'Volgende sessie' : 'Andere sessie gekozen'}</p>
+    <h1>${esc(dag.naam)}</h1>
+    <p class="sub">${sub}</p>
+  </section>
+  ${meldingenHtml()}
+  <div class="chips" role="group" aria-label="Kies een trainingsdag">
+    ${dagen.map((d) => `<button class="chip${d.id === dag.id ? ' actief' : ''}" data-actie="kies-dag" data-dag="${esc(d.id)}">${esc(d.naam)}${d.id === volgende.id ? '<span class="stip" aria-label="volgende"></span>' : ''}</button>`).join('')}
+  </div>
+  <ol class="preview">
+    ${oefs.map((o) => {
+      const d = doelVoor(o);
+      return `<li>
+        <div class="regel"><span class="naam">${esc(o.naam)}</span>${o.optioneel ? '<span class="tag">optioneel</span>' : ''}</div>
+        <small>${esc(d.uitleg)}</small>${d.hint ? `<small class="hint">${esc(d.hint)}</small>` : ''}
+      </li>`;
+    }).join('')}
+  </ol>
+  <button class="knop primair groot" data-actie="start" data-dag="${esc(dag.id)}">Start ${esc(dag.naam)}</button>`;
+}
+
+// ---------- lopende sessie: loggen ----------
+function stepper(x, veld, stap) {
+  return `<div class="stepper">
+    <button type="button" data-actie="stap" data-set="${esc(x.id)}" data-veld="${veld}" data-d="${-stap}" aria-label="${veld} omlaag">−</button>
+    <input inputmode="decimal" autocomplete="off" data-set="${esc(x.id)}" data-veld="${veld}" value="${getal(x[veld])}" aria-label="${veld}">
+    <button type="button" data-actie="stap" data-set="${esc(x.id)}" data-veld="${veld}" data-d="${stap}" aria-label="${veld} omhoog">+</button>
+  </div>`;
+}
+
+function elastiekKeuze(x) {
+  return `<select data-set="${esc(x.id)}" data-veld="elastiek" aria-label="elastiek">
+    ${ELASTIEKEN.map((e) => `<option${e === x.elastiek ? ' selected' : ''}>${e}</option>`).join('')}
+  </select>`;
+}
+
+function kolommen(o) {
+  if (o.type === 'tijd') return ['minuten', ''];
+  if (o.type === 'elastiek') return ['elastiek', 'reps'];
+  return ['kg', 'reps'];
+}
+
+function setRij(o, x) {
+  let a;
+  let b;
+  if (o.type === 'tijd') {
+    a = stepper(x, 'minuten', 1);
+    b = '<span></span>';
+  } else {
+    a = o.type === 'elastiek' ? elastiekKeuze(x) : stepper(x, 'gewicht', o.stap > 0 ? o.stap : 1);
+    b = stepper(x, 'reps', 1);
+  }
+  return `<div class="setrij${x.klaar ? ' klaar' : ''}">
+    <span class="nr">${esc(x.nr)}</span>${a}${b}
+    <button class="vink" data-actie="vink" data-set="${esc(x.id)}" aria-pressed="${x.klaar}" aria-label="Set ${esc(x.nr)} afvinken">✓</button>
+  </div>`;
+}
+
+function kaart(s, o) {
+  if (!o) return '';
+  const sets = setsVan(s.id, o.id);
+  const doel = s.doelen?.[o.id] ?? {};
+  const compleet = sets.length > 0 && sets.every((x) => x.klaar);
+  const [k1, k2] = kolommen(o);
+  return `<article class="oef${compleet ? ' compleet' : ''}${o.optioneel ? ' optioneel' : ''}">
+    <header class="regel"><h2>${esc(o.naam)}</h2>${o.optioneel ? '<span class="tag">optioneel</span>' : ''}</header>
+    ${doel.uitleg ? `<p class="doel">${esc(doel.uitleg)}</p>` : ''}
+    ${doel.hint ? `<p class="hint">${esc(doel.hint)}</p>` : ''}
+    ${o.notitie ? `<p class="notitie">${esc(o.notitie)}</p>` : ''}
+    <div class="setkop"><span>#</span><span>${k1}</span><span>${k2}</span><span></span></div>
+    ${sets.map((x) => setRij(o, x)).join('')}
+    <div class="oef-acties">
+      <button class="knop klein" data-actie="set-erbij" data-oef="${esc(o.id)}">+ set</button>
+      ${sets.length ? `<button class="knop klein" data-actie="set-eraf" data-oef="${esc(o.id)}">− set</button>` : ''}
+    </div>
+  </article>`;
+}
+
+function sessieHtml(s) {
+  const alle = setsVan(s.id);
+  const klaar = alle.filter((x) => x.klaar).length;
+  return `
+  <section class="kop">
+    <p class="eyebrow">Bezig · gestart ${tijdKort(s.datum)}</p>
+    <h1>${esc(s.dagNaam)}</h1>
+    <div class="voortgang" role="progressbar" aria-valuemin="0" aria-valuemax="${alle.length}" aria-valuenow="${klaar}">
+      <div class="voortgang-balk" data-pct="${alle.length ? Math.round((klaar / alle.length) * 100) : 0}"></div>
+    </div>
+    <p class="sub">${klaar} van ${alle.length} sets</p>
+  </section>
+  ${s.oefeningen.map((id) => kaart(s, oefening(id))).join('')}
+  <div class="eind-acties">
+    <button class="knop primair groot" data-actie="afronden">Sessie afronden</button>
+    <button class="knop tekst gevaar" data-actie="annuleren">Sessie verwijderen</button>
+  </div>`;
+}
+
+export function na(main) {
+  const balk = main.querySelector('.voortgang-balk');
+  if (balk) balk.style.width = `${balk.dataset.pct}%`;
+}
+
+const zoekSet = (id) => S.sets.find((x) => x.id === id);
+
+export const acties = {
+  'kies-dag': (el) => { gekozenDagId = el.dataset.dag; },
+
+  start: async (el) => {
+    const dag = dagenGesorteerd().find((d) => d.id === el.dataset.dag);
+    if (!dag) return;
+    await startSessie(dag);
+    gekozenDagId = null;
+    window.scrollTo(0, 0);
+  },
+
+  stap: async (el) => {
+    const x = zoekSet(el.dataset.set);
+    if (!x) return false;
+    const veld = el.dataset.veld;
+    const d = parseFloat(el.dataset.d);
+    x[veld] = Math.max(0, Math.round(((x[veld] ?? 0) + d) * 100) / 100);
+    await bewaar('sets', x);
+    el.parentElement.querySelector('input').value = getal(x[veld]);
+    return false;
+  },
+
+  vink: async (el) => {
+    const x = zoekSet(el.dataset.set);
+    if (!x) return;
+    x.klaar = !x.klaar;
+    await bewaar('sets', x);
+    if (x.klaar) startTimer(oefening(x.oefId)?.rust ?? 90);
+  },
+
+  'set-erbij': async (el) => {
+    const s = lopendeSessie();
+    const oefId = el.dataset.oef;
+    const vorige = setsVan(s.id, oefId).at(-1);
+    await bewaar('sets', {
+      id: nieuwId(),
+      sessieId: s.id,
+      oefId,
+      nr: (vorige?.nr ?? 0) + 1,
+      gewicht: vorige?.gewicht ?? null,
+      reps: vorige?.reps ?? null,
+      elastiek: vorige?.elastiek ?? null,
+      minuten: vorige?.minuten ?? null,
+      klaar: false,
+      verwijderd: false,
+    });
+  },
+
+  'set-eraf': async (el) => {
+    const s = lopendeSessie();
+    const laatste = setsVan(s.id, el.dataset.oef).at(-1);
+    if (laatste) await verwijder('sets', laatste);
+  },
+
+  afronden: async () => {
+    const s = lopendeSessie();
+    const klaar = setsVan(s.id).filter((x) => x.klaar).length;
+    if (!klaar && !confirm('Je hebt nog geen sets afgevinkt. Toch afronden?')) return false;
+    const meldingen = await rondAf(s);
+    stopTimer();
+    toast(['Sessie opgeslagen', ...meldingen].join('\n'));
+    window.scrollTo(0, 0);
+  },
+
+  annuleren: async () => {
+    if (!confirm('Deze sessie en alle sets verwijderen?')) return false;
+    const s = lopendeSessie();
+    await verwijder('sets', ...setsVan(s.id));
+    await verwijder('sessies', s);
+    stopTimer();
+  },
+
+  backup: async () => { await exporteer(); },
+};
+
+export async function wijzig(el) {
+  const x = zoekSet(el.dataset.set);
+  if (!x) return;
+  const veld = el.dataset.veld;
+  if (veld === 'elastiek') {
+    x.elastiek = ELASTIEKEN.includes(el.value) ? el.value : x.elastiek;
+  } else {
+    const n = leesGetal(el.value);
+    x[veld] = n === null ? null : Math.max(0, n);
+    el.value = getal(x[veld]);
+  }
+  await bewaar('sets', x);
+}
