@@ -1,12 +1,13 @@
 import { S, lopendeSessie, oefening, setsVan, afgerondeSessies, dagenGesorteerd, bewaar, verwijder, nieuwId } from '../store.js';
-import { doelVoor, volgendeDag, startSessie, rondAf, pauzeFactor, dagenSindsLaatste, BANK_BLOK, weekZin, weekGewicht, bankOefening } from '../progressie.js';
-import { esc, getal, leesGetal, tijdKort, sindsTekst, toast, startTimer, stopTimer } from '../ui.js';
+import { doelVoor, volgendeDag, startSessie, rondAf, pauzeFactor, dagenSindsLaatste, BANK_BLOK, weekZin, weekKern, weekGewicht, bankOefening } from '../progressie.js';
+import { esc, getal, kg, leesGetal, tijdKort, sindsTekst, toast, startTimer, stopTimer } from '../ui.js';
 import { ELASTIEKEN } from '../schema.js';
 import { exporteer } from './instellingen.js';
 
 const BACKUP_HERINNERING_DAGEN = 14;
 let gekozenDagId = null;
 let bekekenWeek = null; // null = huidige week
+let cyclusOpen = true; // overzicht van alle weken op de startpagina
 
 // ---------- 6-weekse cyclus (bovenaan) ----------
 function cadansHtml(huidig, magWisselen) {
@@ -27,7 +28,23 @@ function cadansHtml(huidig, magWisselen) {
     <p class="week-zin">${esc(weekZin(b, weekGewicht(k)))}</p>
     <p class="week-tekst">${esc(b.tekst)}</p>
     ${magWisselen && verschil !== 0 ? `<button class="knop tekst klein links" data-actie="zet-week" data-week="${k}">Maak week ${k + 1} mijn huidige week</button>` : ''}
+    ${magWisselen ? cyclusHtml(huidig, k) : ''}
   </section>`;
+}
+
+/** Alle 6 weken onder elkaar, met de kilo's bij je huidige 1RM. */
+function cyclusHtml(huidig, gekozen) {
+  const rijen = BANK_BLOK.map((b, i) => {
+    const w = weekGewicht(i);
+    const kilos = w.terug ? `${esc(kg(w.gewicht))} <span class="zacht">/ ${esc(kg(w.terug))}</span>` : esc(kg(w.gewicht));
+    const cls = [i === huidig && 'huidig', i === gekozen && 'gekozen', i < huidig && 'gedaan'].filter(Boolean).join(' ');
+    return `<tr${cls ? ` class="${cls}"` : ''} data-actie="bekijk-week" data-week="${i}">
+      <td class="nr">${i + 1}</td><td>${esc(b.titel)}</td><td class="kern">${esc(weekKern(b))}</td><td class="kg">${kilos}</td></tr>`;
+  }).join('');
+  return `<details class="cyclus"${cyclusOpen ? ' open' : ''}>
+    <summary data-actie="cyclus">Hele cyclus · 1RM ${esc(kg(S.inst.oneRM))}</summary>
+    <table><tbody>${rijen}</tbody></table>
+  </details>`;
 }
 
 export function html() {
@@ -175,6 +192,8 @@ const zoekSet = (id) => S.sets.find((x) => x.id === id);
 
 export const acties = {
   'kies-dag': (el) => { gekozenDagId = el.dataset.dag; },
+
+  cyclus: () => { cyclusOpen = !cyclusOpen; },
 
   'bekijk-week': (el) => {
     const k = Number(el.dataset.week);

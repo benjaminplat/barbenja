@@ -4,16 +4,17 @@ import { ELASTIEKEN } from './schema.js';
 import { getal, kg } from './ui.js';
 
 // 6-weekse cyclus voor paused bankdrukken. Eén week = één afgeronde push-sessie, zodat een gemiste
-// training de cyclus niet breekt: je gaat verder waar je was.
+// training de cyclus niet breekt: je gaat verder waar je was. `terug` = lichtere afsluitset (back-off).
+const TERUG = { pct: 0.625, reps: 8 };
 export const BANK_BLOK = [
-  { pct: 0.70, sets: 3, reps: 5, titel: 'Instappen',
-    tekst: 'Rustig instappen. Focus op techniek en de pauze: 1–2 tellen stil op de borst, dan pas drukken.' },
-  { pct: 0.725, sets: 3, reps: 5, titel: 'Opbouwen',
-    tekst: 'Iets zwaarder, zelfde aantal herhalingen. Elke herhaling even netjes als in week 1.' },
-  { pct: 0.75, sets: 3, reps: 4, titel: 'Zwaarder',
-    tekst: 'Een herhaling minder per set, wel zwaarder. Houd de pauze vast, ook als het zwaar wordt.' },
-  { pct: 0.80, sets: 3, reps: 3, titel: 'Piekweek',
-    tekst: 'De zwaarste week. Kwaliteit boven alles: lukt de pauze niet meer netjes, stop dan de set.' },
+  { pct: 0.70, sets: 4, reps: 6, terug: TERUG, titel: 'Instappen',
+    tekst: 'Veel nette herhalingen om de techniek en de pauze in te slijpen: 1–2 tellen stil op de borst, dan pas drukken. De lichte set op het eind is extra volume.' },
+  { pct: 0.75, sets: 4, reps: 5, terug: TERUG, titel: 'Opbouwen',
+    tekst: 'Zwaarder, een herhaling minder. Elke herhaling even netjes als in week 1.' },
+  { pct: 0.80, sets: 4, reps: 4, terug: TERUG, titel: 'Zwaarder',
+    tekst: 'Zware sets met de volle pauze. Lukt een set niet meer netjes, stop dan en noteer wat je haalde.' },
+  { pct: 0.85, sets: 3, reps: 2, titel: 'Piekweek',
+    tekst: 'Weinig herhalingen op het testgewicht, zodat je lichaam eraan went. Geen lichte set deze week.' },
   { pct: 0.65, sets: 3, reps: 5, deload: true, titel: 'Deload',
     tekst: 'Bewust lichter, zodat je lichaam herstelt voor de test. Ook bij de andere oefeningen mag je het rustig aan doen.' },
   { pct: 0.85, sets: 1, reps: null, test: true, titel: 'Testweek',
@@ -22,24 +23,33 @@ export const BANK_BLOK = [
 
 export const PAUZE_FACTOR = 0.9;
 
-const pctTekst = (b) => `${getal(b.pct * 100)}%`;
+const pct = (x) => `${getal(x * 100)}%`;
 
-/** Kort, voor keuzelijsten: "Week 1: Instappen, 3×5 @ 70%". */
-export function stapLabel(b, k = BANK_BLOK.indexOf(b)) {
-  const kern = b.test ? `1 set max @ ${pctTekst(b)}` : `${b.sets}×${b.reps} @ ${pctTekst(b)}`;
-  return `Week ${k + 1}: ${b.titel}, ${kern}`;
+/** Kort: "4×6 @ 70% + 1×8". */
+export function weekKern(b) {
+  if (b.test) return `1 set max @ ${pct(b.pct)}`;
+  return `${b.sets}×${b.reps} @ ${pct(b.pct)}${b.terug ? ` + 1×${b.terug.reps}` : ''}`;
 }
 
-/** Volzin: "3 setjes van 5 herhalingen op 70% → 52,5 kg". */
-export function weekZin(b, gewicht) {
-  if (b.test) return `1 set zoveel mogelijk nette herhalingen op ${pctTekst(b)} → ${kg(gewicht)}`;
-  return `${b.sets} setjes van ${b.reps} herhalingen op ${pctTekst(b)} → ${kg(gewicht)}`;
+/** Voor keuzelijsten: "Week 1: Instappen, 4×6 @ 70% + 1×8". */
+export function stapLabel(b, k = BANK_BLOK.indexOf(b)) {
+  return `Week ${k + 1}: ${b.titel}, ${weekKern(b)}`;
+}
+
+/** Volzin: "4 setjes van 6 herhalingen op 70% → 52,5 kg, daarna 1 set van 8 op 62,5% → 47,5 kg". */
+export function weekZin(b, w) {
+  if (b.test) return `1 set zoveel mogelijk nette herhalingen op ${pct(b.pct)} → ${kg(w.gewicht)}`;
+  const kern = `${b.sets} setjes van ${b.reps} herhalingen op ${pct(b.pct)} → ${kg(w.gewicht)}`;
+  return b.terug ? `${kern}, daarna 1 set van ${b.terug.reps} op ${pct(b.terug.pct)} → ${kg(w.terug)}` : kern;
 }
 
 export const bankOefening = () => S.oefeningen.find((o) => o.type === 'bankblok' && !o.verwijderd);
 
-export function weekGewicht(k, factor = 1) {
-  return rond(S.inst.oneRM * BANK_BLOK[k].pct * factor, bankOefening()?.stap ?? 2.5);
+/** Gewichten van week k: { gewicht, terug } (terug = null zonder lichte set). */
+export function weekGewicht(k, factor = 1, stap = bankOefening()?.stap ?? 2.5) {
+  const b = BANK_BLOK[k];
+  const g = (p) => rond(S.inst.oneRM * p * factor, stap);
+  return { gewicht: g(b.pct), terug: b.terug ? g(b.terug.pct) : null };
 }
 
 export function rond(waarde, stap) {
@@ -93,10 +103,12 @@ export function doelVoor(oef, nuMs = Date.now()) {
   if (oef.type === 'bankblok') {
     const stap = S.inst.bankStap % BANK_BLOK.length;
     const b = BANK_BLOK[stap];
-    const gewicht = rond(S.inst.oneRM * b.pct * f, oef.stap);
+    const w = weekGewicht(stap, f, oef.stap);
+    const sets = reeks(b.sets, () => ({ gewicht: w.gewicht, reps: b.test ? 5 : b.reps }));
+    if (b.terug) sets.push({ gewicht: w.terug, reps: b.terug.reps });
     return {
-      sets: reeks(b.sets, () => ({ gewicht, reps: b.test ? 5 : b.reps })),
-      uitleg: `Week ${stap + 1} van ${BANK_BLOK.length}: ${weekZin(b, gewicht)}`,
+      sets,
+      uitleg: `Week ${stap + 1} van ${BANK_BLOK.length}: ${weekZin(b, w)}`,
       hint: pauzeHint,
     };
   }

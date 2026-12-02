@@ -151,6 +151,18 @@ main {
 .cadans h2 { font-size: 18px; }
 .week-zin { margin: 4px 0 0; font-weight: 650; }
 .week-tekst { margin: 4px 0 0; font-size: 13px; color: var(--zacht); }
+.cyclus { margin-top: 12px; border-top: 1px solid var(--lijn); padding-top: 8px; }
+.cyclus summary { cursor: pointer; font-size: 13px; font-weight: 650; color: var(--zacht); padding: 4px 0; list-style-position: inside; }
+.cyclus table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.cyclus td { padding: 6px 4px; border-top: 1px solid var(--lijn); }
+.cyclus tr { cursor: pointer; }
+.cyclus .nr { width: 1.5em; color: var(--zacht); }
+.cyclus .kern { color: var(--zacht); }
+.cyclus .kg { text-align: right; white-space: nowrap; }
+.cyclus .zacht { color: var(--zacht); }
+.cyclus tr.gedaan td { color: var(--zacht); }
+.cyclus tr.huidig td { color: var(--accent); font-weight: 650; }
+.cyclus tr.gekozen:not(.huidig) td { background: var(--kaart-2); }
 .knop.tekst.links { justify-content: flex-start; width: auto; padding: 0; margin-top: 6px; color: var(--accent); min-height: 32px; }
 
 /* ---------- vandaag: voorbereiden ---------- */

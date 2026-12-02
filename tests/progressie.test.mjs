@@ -47,19 +47,27 @@ test('e1rm volgens Epley', () => {
   assert.equal(e1rm(0, 5), 0);
 });
 
-test('standaard: eerste sessie is Push, bankblok stap 1 = 3×5 @ 52,5 kg', () => {
+test('standaard: eerste sessie is Push, week 1 = 4×6 @ 52,5 kg + 1×8 @ 47,5 kg', () => {
   assert.equal(volgendeDag().naam, 'Push');
   const d = doelVoor(oefening('oef-bank'), T0);
+  assert.equal(d.sets.length, 5);
+  assert.deepEqual(d.sets[0], { gewicht: 52.5, reps: 6 });
+  assert.deepEqual(d.sets[4], { gewicht: 47.5, reps: 8 });
+  assert.equal(d.uitleg, 'Week 1 van 6: 4 setjes van 6 herhalingen op 70% → 52,5 kg, daarna 1 set van 8 op 62,5% → 47,5 kg');
+});
+
+test('piekweek heeft geen lichte afsluitset', async () => {
+  await bewaar('instellingen', { ...S.inst, bankStap: 3 });
+  const d = doelVoor(oefening('oef-bank'), T0);
   assert.equal(d.sets.length, 3);
-  assert.deepEqual(d.sets[0], { gewicht: 52.5, reps: 5 });
-  assert.equal(d.uitleg, 'Week 1 van 6: 3 setjes van 5 herhalingen op 70% → 52,5 kg');
+  assert.deepEqual(d.sets[0], { gewicht: 65, reps: 2 });
 });
 
 test('wachtrij schuift door en het bankblok gaat per push-sessie verder', async () => {
   await logSessie('dag-push', T0);
   assert.equal(S.inst.bankStap, 1);
   assert.equal(volgendeDag().naam, 'Pull');
-  assert.deepEqual(doelVoor(oefening('oef-bank'), T0 + DAG).sets[0], { gewicht: 55, reps: 5 });
+  assert.deepEqual(doelVoor(oefening('oef-bank'), T0 + DAG).sets[0], { gewicht: 57.5, reps: 5 });
   await logSessie('dag-pull', T0 + 2 * DAG);
   assert.equal(volgendeDag().naam, 'Legs');
   await logSessie('dag-legs', T0 + 4 * DAG);
