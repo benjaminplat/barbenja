@@ -33,11 +33,18 @@ export async function laad() {
   if (!S.inst) await zaaiStandaard();
 }
 
+// Standaardrecords krijgen een oude tijdstempel, zodat een teruggezette backup er altijd van wint.
+const ZAAI_TIJD = '2000-01-01T00:00:00.000Z';
+
 async function zaaiStandaard() {
   const { oefeningen, dagen } = standaardSchema();
-  await bewaar('instellingen', { ...STANDAARD_INST });
-  await bewaar('oefeningen', ...oefeningen);
-  await bewaar('schema_dagen', ...dagen);
+  const stempel = (recs) => recs.map((r) => ({ ...r, updated_at: ZAAI_TIJD }));
+  S.inst = { ...STANDAARD_INST, updated_at: ZAAI_TIJD };
+  S.oefeningen = stempel(oefeningen);
+  S.dagen = stempel(dagen);
+  await opslag.schrijf('instellingen', [S.inst]);
+  await opslag.schrijf('oefeningen', S.oefeningen);
+  await opslag.schrijf('schema_dagen', S.dagen);
 }
 
 export async function bewaar(store, ...recs) {
@@ -108,9 +115,24 @@ export function valideerBackup(o) {
   if (!o.instellingen.some((i) => i.id === 'profiel')) throw new Error('Profiel ontbreekt in de backup.');
 }
 
+/**
+ * Voegt een backup samen met wat er al staat: per record wint de nieuwste `updated_at`.
+ * Er wordt nooit iets geleegd, dus een oude backup kan nieuwere trainingen niet overschrijven.
+ */
 export async function importData(o) {
   valideerBackup(o);
-  await opslag.leegAlles();
-  for (const s of db.STORES) await opslag.schrijf(s, o[s]);
+  const telling = { toegevoegd: 0, bijgewerkt: 0, overgeslagen: 0 };
+  for (const s of db.STORES) {
+    const huidig = new Map((await opslag.alles(s)).map((r) => [r.id, r]));
+    const schrijven = [];
+    for (const r of o[s]) {
+      const oud = huidig.get(r.id);
+      if (!oud) { schrijven.push(r); telling.toegevoegd++; }
+      else if ((r.updated_at ?? '') > (oud.updated_at ?? '')) { schrijven.push(r); telling.bijgewerkt++; }
+      else telling.overgeslagen++;
+    }
+    await opslag.schrijf(s, schrijven);
+  }
   await laad();
+  return telling;
 }

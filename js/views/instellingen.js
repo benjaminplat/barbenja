@@ -3,6 +3,10 @@ import { BANK_BLOK, stapLabel } from '../progressie.js';
 import { esc, getal, leesGetal, datumKort, toast, herteken } from '../ui.js';
 import { VERSIE } from '../versie.js';
 
+/** Draait de app als geïnstalleerde app (beginscherm) in plaats van in een browsertab? */
+export const isBeginscherm = () =>
+  navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
+
 export function html() {
   const i = S.inst;
   return `
@@ -28,7 +32,7 @@ export function html() {
   </section>
   <section class="kaart">
     <h2>Backup</h2>
-    <p class="sub">Laatste backup: ${i.laatsteExport ? datumKort(i.laatsteExport) : 'nog nooit'}. Bewaar het bestand bijvoorbeeld in iCloud Drive.</p>
+    <p class="sub">Laatste backup: ${i.laatsteExport ? datumKort(i.laatsteExport) : 'nog nooit'}. Bewaar het bestand in iCloud Drive; terugzetten voegt samen en gooit nooit iets weg.</p>
     <div class="knoprij">
       <button class="knop primair" data-actie="export">Backup maken</button>
       <button class="knop" data-actie="import">Backup terugzetten</button>
@@ -49,7 +53,9 @@ export function na(main) {
   navigator.storage?.persisted?.().then((vast) => {
     el.textContent = vast
       ? 'Opslag staat op blijvend.'
-      : 'De browser kan de opslag opruimen als je de app lang niet gebruikt. Maak daarom af en toe een backup.';
+      : (isBeginscherm()
+        ? 'Je gebruikt de app vanaf je beginscherm, dan ruimt iOS de data niet op.'
+        : 'Zet de app op je beginscherm (Deel → Zet op beginscherm): dan ruimt de browser de data niet op.');
   }).catch(() => {});
 }
 
@@ -86,9 +92,9 @@ async function importeer(bestand) {
   } catch {
     throw new Error('Dit bestand is geen geldige JSON.');
   }
-  if (!confirm('Alles op deze telefoon vervangen door deze backup?')) return;
-  await importData(obj);
-  toast('Backup teruggezet');
+  if (!confirm('Backup samenvoegen met wat op deze telefoon staat? Nieuwere gegevens blijven altijd bewaard.')) return;
+  const t = await importData(obj);
+  toast(`Backup samengevoegd: ${t.toegevoegd} toegevoegd, ${t.bijgewerkt} bijgewerkt, ${t.overgeslagen} al actueel`);
   herteken();
 }
 

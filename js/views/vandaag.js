@@ -2,9 +2,10 @@ import { S, lopendeSessie, oefening, setsVan, afgerondeSessies, dagenGesorteerd,
 import { doelVoor, volgendeDag, startSessie, rondAf, pauzeFactor, dagenSindsLaatste, BANK_BLOK, weekZin, weekKern, weekGewicht, bankOefening } from '../progressie.js';
 import { esc, getal, kg, leesGetal, tijdKort, sindsTekst, toast, startTimer, stopTimer } from '../ui.js';
 import { ELASTIEKEN } from '../schema.js';
-import { exporteer } from './instellingen.js';
+import { exporteer, isBeginscherm } from './instellingen.js';
 
-const BACKUP_HERINNERING_DAGEN = 14;
+const BACKUP_HERINNERING_DAGEN = 7;
+const HINT_SLEUTEL = 'barbenja.beginscherm-hint';
 let gekozenDagId = null;
 let bekekenWeek = null; // null = huidige week
 let cyclusOpen = true; // overzicht van alle weken op de startpagina
@@ -53,8 +54,21 @@ export function html() {
 }
 
 // ---------- geen lopende sessie: voorbereiden ----------
+/** Hint om de app op het beginscherm te zetten: alleen op een touch-apparaat in een browsertab, tot hij is weggeklikt. */
+function toonBeginschermHint() {
+  try {
+    return !isBeginscherm() && navigator.maxTouchPoints > 0 && localStorage.getItem(HINT_SLEUTEL) !== 'weg';
+  } catch {
+    return false;
+  }
+}
+
 function meldingenHtml() {
   const uit = [];
+  if (toonBeginschermHint()) {
+    uit.push(`<div class="melding rij"><span><b>Zet BarBenja op je beginscherm.</b> Deel → Zet op beginscherm. Dan opent hij als app en blijft je data bewaard.</span>
+      <button class="icoon" data-actie="hint-weg" aria-label="Hint sluiten">✕</button></div>`);
+  }
   if (pauzeFactor() < 1) {
     uit.push(`<p class="melding">Langer dan ${esc(S.inst.pauzeDagen)} dagen niet getraind: de gewichten staan deze keer 10% lager.</p>`);
   }
@@ -63,9 +77,10 @@ function meldingenHtml() {
     uit.push('<p class="melding">Eerste keer: vul bij elke oefening je gewicht in. Daarna stelt de app zelf de gewichten voor.</p>');
   }
   const laatste = S.inst.laatsteExport ? new Date(S.inst.laatsteExport).getTime() : 0;
-  if (aantal >= 3 && Date.now() - laatste > BACKUP_HERINNERING_DAGEN * 864e5) {
-    uit.push(`<div class="melding rij"><span>${laatste ? 'Je laatste backup is meer dan twee weken oud.' : 'Je hebt nog geen backup gemaakt.'}</span>
-      <button class="knop klein" data-actie="backup">Backup</button></div>`);
+  const dagenGeleden = laatste ? Math.floor((Date.now() - laatste) / 864e5) : null;
+  if (aantal >= 1 && (dagenGeleden === null || dagenGeleden > BACKUP_HERINNERING_DAGEN)) {
+    uit.push(`<div class="melding rij backup"><span><b>Backup maken.</b> ${dagenGeleden === null ? 'Je hebt nog geen backup; bewaar hem in iCloud Drive.' : `Laatste backup ${dagenGeleden} dagen geleden.`}</span>
+      <button class="knop klein primair" data-actie="backup">Backup</button></div>`);
   }
   return uit.join('');
 }
@@ -85,25 +100,25 @@ function startHtml() {
 
   return `
   ${cadansHtml(S.inst.bankStap % BANK_BLOK.length, true)}
-  <section class="kop">
+  ${meldingenHtml()}
+  <section class="hero" aria-label="Volgende sessie">
     <p class="eyebrow">${dag.id === volgende.id ? 'Volgende sessie' : 'Andere sessie gekozen'}</p>
     <h1>${esc(dag.naam)}</h1>
     <p class="sub">${sub}</p>
-  </section>
-  ${meldingenHtml()}
-  <div class="chips" role="group" aria-label="Kies een trainingsdag">
-    ${dagen.map((d) => `<button class="chip${d.id === dag.id ? ' actief' : ''}" data-actie="kies-dag" data-dag="${esc(d.id)}">${esc(d.naam)}${d.id === volgende.id ? '<span class="stip" aria-label="volgende"></span>' : ''}</button>`).join('')}
-  </div>
-  <ol class="preview">
-    ${oefs.map((o) => {
-      const d = doelVoor(o);
-      return `<li>
-        <div class="regel"><span class="naam">${esc(o.naam)}</span>${o.optioneel ? '<span class="tag">optioneel</span>' : ''}</div>
-        <small>${esc(d.uitleg)}</small>${d.hint ? `<small class="hint">${esc(d.hint)}</small>` : ''}
-      </li>`;
-    }).join('')}
-  </ol>
-  <button class="knop primair groot" data-actie="start" data-dag="${esc(dag.id)}">Start ${esc(dag.naam)}</button>`;
+    <div class="chips" role="group" aria-label="Kies een trainingsdag">
+      ${dagen.map((d) => `<button class="chip${d.id === dag.id ? ' actief' : ''}" data-actie="kies-dag" data-dag="${esc(d.id)}">${esc(d.naam)}${d.id === volgende.id ? '<span class="stip" aria-label="volgende"></span>' : ''}</button>`).join('')}
+    </div>
+    <ol class="preview">
+      ${oefs.map((o) => {
+        const d = doelVoor(o);
+        return `<li>
+          <div class="regel"><span class="naam">${esc(o.naam)}</span>${o.optioneel ? '<span class="tag">optioneel</span>' : ''}</div>
+          <small>${esc(d.uitleg)}</small>${d.hint ? `<small class="hint">${esc(d.hint)}</small>` : ''}
+        </li>`;
+      }).join('')}
+    </ol>
+    <button class="knop primair groot" data-actie="start" data-dag="${esc(dag.id)}">Start ${esc(dag.naam)}</button>
+  </section>`;
 }
 
 // ---------- lopende sessie: loggen ----------
@@ -168,13 +183,14 @@ function sessieHtml(s) {
   const klaar = alle.filter((x) => x.klaar).length;
   return `
   ${cadansHtml((s.bankStap ?? 0) % BANK_BLOK.length, false)}
-  <section class="kop">
-    <p class="eyebrow">Bezig · gestart ${tijdKort(s.datum)}</p>
-    <h1>${esc(s.dagNaam)}</h1>
+  <section class="sessie-kop">
+    <div class="regel tussen">
+      <div><p class="eyebrow">Bezig · gestart ${tijdKort(s.datum)}</p><h1>${esc(s.dagNaam)}</h1></div>
+      <span class="teller" aria-label="${klaar} van ${alle.length} sets">${klaar}<small>/${alle.length}</small></span>
+    </div>
     <div class="voortgang" role="progressbar" aria-valuemin="0" aria-valuemax="${alle.length}" aria-valuenow="${klaar}">
       <div class="voortgang-balk" data-pct="${alle.length ? Math.round((klaar / alle.length) * 100) : 0}"></div>
     </div>
-    <p class="sub">${klaar} van ${alle.length} sets</p>
   </section>
   ${s.oefeningen.map((id) => kaart(s, oefening(id))).join('')}
   <div class="eind-acties">
@@ -281,6 +297,10 @@ export const acties = {
   },
 
   backup: async () => { await exporteer(); },
+
+  'hint-weg': () => {
+    try { localStorage.setItem(HINT_SLEUTEL, 'weg'); } catch { /* privémodus: hint komt gewoon terug */ }
+  },
 };
 
 export async function wijzig(el) {

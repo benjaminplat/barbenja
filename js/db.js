@@ -1,4 +1,6 @@
 // Dunne laag over IndexedDB. Elke store heeft records met een string-`id`.
+// Bewust alleen lezen en `put`: niets wordt hier geleegd of weggegooid, zodat een update of import
+// nooit gelogde data kan raken (tests/backup.test.mjs bewaakt dat).
 const NAAM = 'barbenja';
 const VERSIE = 1;
 export const STORES = ['instellingen', 'oefeningen', 'schema_dagen', 'sessies', 'sets'];
@@ -45,12 +47,5 @@ export async function schrijf(store, records) {
   const tx = db.transaction(store, 'readwrite');
   const os = tx.objectStore(store);
   for (const r of records) os.put(r);
-  return afgerond(tx);
-}
-
-export async function leegAlles() {
-  const db = await open();
-  const tx = db.transaction(STORES, 'readwrite');
-  for (const s of STORES) tx.objectStore(s).clear();
   return afgerond(tx);
 }

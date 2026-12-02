@@ -1,2 +1,2 @@
 // Houd gelijk aan VERSIE in sw.js (tests/versie.test.mjs controleert dat).
-export const VERSIE = '1.2.0';
+export const VERSIE = '1.3.0';
