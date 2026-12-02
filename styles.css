@@ -103,6 +103,8 @@ main {
 .kop { padding: 6px 2px 16px; }
 .eyebrow { margin: 0 0 4px; color: var(--accent); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
 .sub { margin: 6px 0 0; color: var(--zacht); font-size: 13px; }
+.sub.fout { color: var(--gevaar); }
+.sub.ok { color: var(--accent); }
 .leeg { text-align: center; padding: 48px 0; color: var(--zacht); }
 .leeg-klein { color: var(--zacht); font-size: 13px; margin: 8px 0 4px; }
 .voet { text-align: center; color: var(--stil); font-size: 12px; margin-top: 20px; }

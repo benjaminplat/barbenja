@@ -3,6 +3,7 @@ import { doelVoor, volgendeDag, startSessie, rondAf, pauzeFactor, dagenSindsLaat
 import { esc, getal, kg, leesGetal, tijdKort, sindsTekst, toast, startTimer, stopTimer } from '../ui.js';
 import { ELASTIEKEN } from '../schema.js';
 import { exporteer, isBeginscherm } from './instellingen.js';
+import { recentGesynct } from '../sync.js';
 
 const BACKUP_HERINNERING_DAGEN = 7;
 const HINT_SLEUTEL = 'barbenja.beginscherm-hint';
@@ -78,7 +79,8 @@ function meldingenHtml() {
   }
   const laatste = S.inst.laatsteExport ? new Date(S.inst.laatsteExport).getTime() : 0;
   const dagenGeleden = laatste ? Math.floor((Date.now() - laatste) / 864e5) : null;
-  if (aantal >= 1 && (dagenGeleden === null || dagenGeleden > BACKUP_HERINNERING_DAGEN)) {
+  // Loopt de cloud-sync en is die de afgelopen week gelukt, dan is een losse backup niet nodig.
+  if (aantal >= 1 && !recentGesynct(BACKUP_HERINNERING_DAGEN) && (dagenGeleden === null || dagenGeleden > BACKUP_HERINNERING_DAGEN)) {
     uit.push(`<div class="melding rij backup"><span><b>Backup maken.</b> ${dagenGeleden === null ? 'Je hebt nog geen backup; bewaar hem in iCloud Drive.' : `Laatste backup ${dagenGeleden} dagen geleden.`}</span>
       <button class="knop klein primair" data-actie="backup">Backup</button></div>`);
   }

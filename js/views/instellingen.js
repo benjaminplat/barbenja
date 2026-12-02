@@ -1,7 +1,8 @@
 import { S, bewaar, nu, exportData, importData, zetStandaardSchemaTerug } from '../store.js';
 import { BANK_BLOK, stapLabel } from '../progressie.js';
-import { esc, getal, leesGetal, datumKort, toast, herteken } from '../ui.js';
+import { esc, getal, leesGetal, datumKort, tijdKort, toast, herteken } from '../ui.js';
 import { VERSIE } from '../versie.js';
+import { status as syncStatus, login as syncLogin, logout as syncLogout, sync as syncNu } from '../sync.js';
 
 /** Draait de app als geïnstalleerde app (beginscherm) in plaats van in een browsertab? */
 export const isBeginscherm = () =>
@@ -13,7 +14,7 @@ export function html() {
   <section class="kop"><h1>Instellingen</h1></section>
   <section class="kaart formulier">
     <h2>Profiel</h2>
-    <p class="sub">Staat alleen op deze telefoon.</p>
+    <p class="sub">${syncStatus().actief ? 'Staat op deze telefoon en in je eigen cloud.' : 'Staat alleen op deze telefoon.'}</p>
     <label>1RM bankdrukken (kg)<input data-veld="oneRM" inputmode="decimal" value="${getal(i.oneRM)}"></label>
     <div class="rij2">
       <label>Lichaamsgewicht (kg)<input data-veld="lichaamsgewicht" inputmode="decimal" value="${getal(i.lichaamsgewicht)}"></label>
@@ -40,6 +41,7 @@ export function html() {
     <input type="file" id="import-bestand" accept="application/json,.json" hidden>
     <p class="sub" id="opslag-status"></p>
   </section>
+  ${syncHtml()}
   <section class="kaart">
     <h2>Schema</h2>
     <p class="sub">Zet Push, Pull en Legs terug zoals in het begin. Je gelogde trainingen blijven staan.</p>
@@ -48,7 +50,50 @@ export function html() {
   <p class="voet">BarBenja ${esc(VERSIE)}</p>`;
 }
 
+function syncHtml() {
+  const st = syncStatus();
+  if (st.actief && !st.verlopen) {
+    return `
+  <section class="kaart">
+    <h2>Cloud-sync</h2>
+    <p class="sub">Ingelogd als ${esc(st.email)} bij ${esc(String(st.url).replace('https://', ''))}. Elke set gaat ook naar de cloud en komt terug op elk apparaat.</p>
+    <p class="sub" id="sync-status"></p>
+    <div class="knoprij">
+      <button class="knop primair" data-actie="sync-nu">Nu synchroniseren</button>
+      <button class="knop" data-actie="sync-uit">Uitloggen</button>
+    </div>
+  </section>`;
+  }
+  return `
+  <section class="kaart formulier">
+    <h2>Cloud-sync</h2>
+    <p class="sub">Koppel je eigen Supabase-project: dan staat elke set ook in de cloud en komt alles terug op een nieuwe telefoon. Opzetten: zie supabase/README.md in de repo.</p>
+    ${st.verlopen ? `<p class="sub fout">${esc(st.fout)}</p>` : ''}
+    <label>Project-URL<input id="sync-url" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co" value="${esc(st.url ?? '')}"></label>
+    <label>Publieke sleutel<input id="sync-key" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="sb_publishable_… of eyJ…" value="${esc(st.key ?? '')}"></label>
+    <label>E-mail<input id="sync-email" type="email" autocapitalize="none" autocomplete="username" value="${esc(st.email ?? '')}"></label>
+    <label>Wachtwoord<input id="sync-ww" type="password" autocomplete="current-password"></label>
+    <div class="knoprij"><button class="knop primair" data-actie="sync-login">Inloggen en synchroniseren</button></div>
+  </section>`;
+}
+
+/** Zet de sync-stand in een element; wordt ook door app.js aangeroepen als de stand verandert. */
+export function toonSyncStatus(el, st) {
+  el.classList.remove('fout', 'ok');
+  if (!st.actief) { el.textContent = ''; return; }
+  const wacht = st.wachtend ? (st.wachtend === 1 ? '1 wijziging wacht.' : `${st.wachtend} wijzigingen wachten.`) : '';
+  if (st.bezig) { el.textContent = 'Synchroniseren…'; return; }
+  if (st.fout) { el.classList.add('fout'); el.textContent = `${st.fout} ${wacht}`.trim(); return; }
+  if (!st.laatsteSync) { el.textContent = `Nog niet gesynct. ${wacht}`.trim(); return; }
+  if (!st.wachtend) el.classList.add('ok');
+  el.textContent = `Laatste sync ${datumKort(st.laatsteSync)} ${tijdKort(st.laatsteSync)}. ${wacht || 'Alles staat in de cloud.'}`;
+}
+
+const syncSamenvatting = (r) => `${r.gepusht} verstuurd, ${r.toegevoegd + r.bijgewerkt} opgehaald`;
+
 export function na(main) {
+  const s = main.querySelector('#sync-status');
+  if (s) toonSyncStatus(s, syncStatus());
   const el = main.querySelector('#opslag-status');
   navigator.storage?.persisted?.().then((vast) => {
     el.textContent = vast
@@ -101,6 +146,22 @@ async function importeer(bestand) {
 export const acties = {
   export: async () => { await exporteer(); return false; },
   import: () => { document.getElementById('import-bestand').click(); return false; },
+  'sync-login': async () => {
+    const v = (id) => document.getElementById(id)?.value ?? '';
+    const r = await syncLogin({ url: v('sync-url'), key: v('sync-key'), email: v('sync-email'), wachtwoord: v('sync-ww') });
+    toast(r?.ok ? `Ingelogd en gesynct: ${syncSamenvatting(r)}` : `Ingelogd. ${r?.fout ?? 'Sync volgt zodra er verbinding is.'}`);
+  },
+  'sync-nu': async () => {
+    const r = await syncNu();
+    if (!r) { toast('Geen verbinding'); return false; }
+    toast(r.ok ? `Gesynct: ${syncSamenvatting(r)}` : r.fout);
+    return r.ok && (r.toegevoegd + r.bijgewerkt) > 0;
+  },
+  'sync-uit': async () => {
+    if (!confirm('Uitloggen bij de cloud-sync? Je data blijft op deze telefoon én in de cloud staan.')) return false;
+    await syncLogout();
+    toast('Uitgelogd');
+  },
   'reset-schema': async () => {
     if (!confirm('Standaardschema terugzetten? Eigen aanpassingen aan het schema gaan verloren.')) return false;
     await zetStandaardSchemaTerug();

@@ -1,6 +1,6 @@
 // Service worker: app offline beschikbaar. Ophogen van VERSIE (ook in js/versie.js) = nieuwe release;
 // de app toont dan een balk "Nieuwe versie" en wisselt pas na een tik.
-const VERSIE = '1.3.0';
+const VERSIE = '1.4.0';
 const CACHE = `barbenja-${VERSIE}`;
 const BESTANDEN = [
   './',
@@ -10,6 +10,7 @@ const BESTANDEN = [
   './js/app.js',
   './js/db.js',
   './js/store.js',
+  './js/sync.js',
   './js/schema.js',
   './js/progressie.js',
   './js/ui.js',

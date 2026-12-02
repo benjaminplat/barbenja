@@ -47,12 +47,10 @@ async function zaaiStandaard() {
   await opslag.schrijf('schema_dagen', S.dagen);
 }
 
-export async function bewaar(store, ...recs) {
-  const t = nu();
+function zetInGeheugen(store, recs) {
   for (const r of recs) {
-    r.updated_at = t;
     if (store === 'instellingen') {
-      S.inst = r;
+      if (r.id === 'profiel') S.inst = r;
     } else {
       const l = S[LIJST[store]];
       const i = l.findIndex((x) => x.id === r.id);
@@ -60,7 +58,33 @@ export async function bewaar(store, ...recs) {
       else l.push(r);
     }
   }
+}
+
+// Wordt (door app.js) gezet om na elke schrijfactie de cloud-sync te laten weten wat er is gewijzigd.
+let naBewaar = null;
+export function zetNaBewaar(f) { naBewaar = f; }
+
+export async function bewaar(store, ...recs) {
+  const t = nu();
+  for (const r of recs) r.updated_at = t;
+  zetInGeheugen(store, recs);
   await opslag.schrijf(store, recs);
+  naBewaar?.(store, recs);
+}
+
+/** Alle records uit het geheugen, als `{ store, record }`. */
+export function alleRecords() {
+  const uit = [];
+  for (const store of db.STORES) {
+    const l = store === 'instellingen' ? (S.inst ? [S.inst] : []) : S[LIJST[store]];
+    for (const record of l) uit.push({ store, record });
+  }
+  return uit;
+}
+
+export function recordVan(store, id) {
+  if (store === 'instellingen') return S.inst?.id === id ? S.inst : null;
+  return S[LIJST[store]]?.find((r) => r.id === id) ?? null;
 }
 
 export async function verwijder(store, ...recs) {
@@ -116,23 +140,33 @@ export function valideerBackup(o) {
 }
 
 /**
- * Voegt een backup samen met wat er al staat: per record wint de nieuwste `updated_at`.
- * Er wordt nooit iets geleegd, dus een oude backup kan nieuwere trainingen niet overschrijven.
+ * Voegt records samen met wat er al staat: per record wint de nieuwste `updated_at`.
+ * Er wordt nooit iets geleegd, dus oude data (backup of cloud) kan nieuwere trainingen niet overschrijven.
+ * Gebruikt door backup terugzetten én door de cloud-sync.
  */
+export async function voegSamen(store, records) {
+  const telling = { toegevoegd: 0, bijgewerkt: 0, overgeslagen: 0 };
+  const huidig = new Map((await opslag.alles(store)).map((r) => [r.id, r]));
+  const schrijven = [];
+  for (const r of records) {
+    const oud = huidig.get(r.id);
+    if (!oud) { schrijven.push(r); telling.toegevoegd++; }
+    else if ((r.updated_at ?? '') > (oud.updated_at ?? '')) { schrijven.push(r); telling.bijgewerkt++; }
+    else telling.overgeslagen++;
+  }
+  if (schrijven.length) {
+    await opslag.schrijf(store, schrijven);
+    zetInGeheugen(store, schrijven);
+  }
+  return telling;
+}
+
 export async function importData(o) {
   valideerBackup(o);
   const telling = { toegevoegd: 0, bijgewerkt: 0, overgeslagen: 0 };
   for (const s of db.STORES) {
-    const huidig = new Map((await opslag.alles(s)).map((r) => [r.id, r]));
-    const schrijven = [];
-    for (const r of o[s]) {
-      const oud = huidig.get(r.id);
-      if (!oud) { schrijven.push(r); telling.toegevoegd++; }
-      else if ((r.updated_at ?? '') > (oud.updated_at ?? '')) { schrijven.push(r); telling.bijgewerkt++; }
-      else telling.overgeslagen++;
-    }
-    await opslag.schrijf(s, schrijven);
+    const t = await voegSamen(s, o[s]);
+    for (const k of Object.keys(telling)) telling[k] += t[k];
   }
-  await laad();
   return telling;
 }

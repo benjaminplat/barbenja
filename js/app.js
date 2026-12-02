@@ -1,4 +1,5 @@
-import { laad, lopendeSessie } from './store.js';
+import { laad, lopendeSessie, zetNaBewaar } from './store.js';
+import * as sync from './sync.js';
 import { esc, toast, zetRender, pasTimerAan, stopTimer } from './ui.js';
 import * as vandaag from './views/vandaag.js';
 import * as schema from './views/schema.js';
@@ -93,6 +94,21 @@ function registreerServiceWorker() {
   });
 }
 
+// Cloud-sync: na elke schrijfactie inplannen, bij terugkeer en bij weer online meteen draaien, en na
+// een sync die iets ophaalde de weergave verversen (niet midden in een invoer of dialoog).
+function koppelSync() {
+  zetNaBewaar((store, recs) => sync.markeer(store, recs));
+  const rustig = () => !document.querySelector('dialog[open]') && !main.contains(document.activeElement);
+  sync.bijStatus((st) => {
+    const el = document.getElementById('sync-status');
+    if (el) instellingen.toonSyncStatus(el, st);
+  });
+  const draai = () => sync.sync().then((r) => { if (r?.ok && (r.toegevoegd || r.bijgewerkt) && rustig()) render(); });
+  window.addEventListener('online', draai);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draai(); });
+  draai();
+}
+
 async function start() {
   // Niet in een frame van een andere site draaien (GitHub Pages kan geen frame-ancestors-header zetten).
   if (window.top !== window.self) {
@@ -110,6 +126,7 @@ async function start() {
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
   render();
   registreerServiceWorker();
+  koppelSync();
 }
 
 start();

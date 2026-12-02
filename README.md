@@ -7,8 +7,11 @@ beginscherm van je telefoon.
 ## Opzet
 
 - Statische webapp zonder build: `index.html`, `styles.css`, `js/` (ES-modules), `sw.js`, `manifest.webmanifest`.
-- Data staat alleen op de telefoon (IndexedDB); backup via **Instellingen → Backup maken** (JSON).
-- Geen persoonsgegevens, sleutels of externe bronnen in de code; strenge CSP in `index.html`.
+- Data staat op de telefoon (IndexedDB); backup via **Instellingen → Backup maken** (JSON).
+- Optioneel cloud-sync naar je eigen Supabase-project (`js/sync.js`, opzet in [supabase/README.md](supabase/README.md)):
+  elke wijziging gaat ook naar de cloud en komt terug op elk apparaat; samenvoegen met "nieuwste wint",
+  er wordt nooit iets gewist.
+- Geen persoonsgegevens of sleutels in de code (de test bewaakt dat); strenge CSP in `index.html`.
 
 ## Lokaal draaien en testen
 
