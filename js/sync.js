@@ -84,6 +84,28 @@ export function valideerUrl(u) {
   return s;
 }
 
+// ---- koppelcode: alle gegevens in één tekst, zodat je op een telefoon niets hoeft te typen ----
+// Gemaakt door tools/koppelcode.py (als QR met de app-link + `#koppel=...`). Bevat het wachtwoord, dus
+// de app gooit hem na gebruik weg.
+export const KOPPEL_PREFIX = 'bb1~';
+
+export const isKoppelcode = (s) => String(s ?? '').trim().startsWith(KOPPEL_PREFIX);
+
+export function leesKoppelcode(s) {
+  let t = String(s ?? '').trim();
+  try { t = decodeURIComponent(t); } catch { /* geen percent-codering */ }
+  if (!t.startsWith(KOPPEL_PREFIX)) throw new Error('Dit is geen BarBenja-koppelcode.');
+  const [url, key, email, wachtwoord, ...rest] = t.slice(KOPPEL_PREFIX.length).split('~');
+  if (!url || !key || !email?.includes('@') || !wachtwoord || rest.length) throw new Error('De koppelcode is niet compleet.');
+  return { url: valideerUrl(url), key, email, wachtwoord };
+}
+
+export function maakKoppelcode({ url, key, email, wachtwoord }) {
+  const velden = [valideerUrl(url), key, email, wachtwoord];
+  if (velden.some((v) => !v || String(v).includes('~'))) throw new Error('Velden mogen niet leeg zijn of een ~ bevatten.');
+  return KOPPEL_PREFIX + velden.join('~');
+}
+
 // ---- auth ----
 async function authAanroep(c, grant, body) {
   const r = await fetch(`${c.url}/auth/v1/token?grant_type=${grant}`, {

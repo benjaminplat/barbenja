@@ -122,6 +122,12 @@ async function start() {
     return;
   }
   navigator.storage?.persist?.().catch(() => {});
+  // Geopend via een koppelcode-link (QR)? Code aan Instellingen geven en uit de adresbalk halen.
+  const koppel = location.hash.match(/^#koppel=(.+)$/);
+  if (koppel) {
+    instellingen.ontvangKoppel(koppel[1]);
+    history.replaceState(null, '', `${location.pathname}#instellingen`);
+  }
   zetRender(render);
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
   render();

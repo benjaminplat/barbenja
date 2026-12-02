@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { S, gebruikOpslag, laad, bewaar, zetNaBewaar, alleRecords, afgerondeSessies, dagenGesorteerd } from '../js/store.js';
 import { startSessie, rondAf } from '../js/progressie.js';
-import { gebruikConfigOpslag, login, logout, sync, markeer, status, recentGesynct, valideerUrl } from '../js/sync.js';
+import { gebruikConfigOpslag, login, logout, sync, markeer, status, recentGesynct, valideerUrl, maakKoppelcode, leesKoppelcode, isKoppelcode } from '../js/sync.js';
 
 const URL_ = 'https://abcdefghijklmnopqrst.supabase.co';
 const KEY = 'sb_publishable_testsleutel';
@@ -210,6 +210,24 @@ test('fout wachtwoord en foute URL geven een duidelijke melding', async () => {
   assert.throws(() => valideerUrl('http://abc.supabase.co'), /project-URL/);
   assert.throws(() => valideerUrl('https://evil.example.com'), /project-URL/);
   assert.equal(valideerUrl(` ${URL_}// `), URL_);
+});
+
+test('koppelcode: heen en terug, ook percent-gecodeerd, en rommel wordt geweigerd', async () => {
+  const g = { url: URL_, key: KEY, email: 'ik@voorbeeld.nl', wachtwoord: 'geheim' };
+  const code = maakKoppelcode(g);
+  assert.ok(isKoppelcode(code));
+  assert.deepEqual(leesKoppelcode(code), g);
+  assert.deepEqual(leesKoppelcode(encodeURIComponent(code)), g);
+  assert.deepEqual(leesKoppelcode(`  ${code}\n`), g);
+  assert.throws(() => leesKoppelcode('bb1~alleen~drie~velden'), /niet compleet/);
+  assert.throws(() => leesKoppelcode(`${code}~extra`), /niet compleet/);
+  assert.throws(() => leesKoppelcode('https://evil.example.com'), /geen BarBenja-koppelcode/);
+  assert.throws(() => maakKoppelcode({ ...g, wachtwoord: 'met~tilde' }), /~/);
+  assert.throws(() => leesKoppelcode(maakKoppelcode(g).replace(URL_, 'https://evil.example.com')), /project-URL/);
+  // Inloggen met een koppelcode werkt zoals gewoon inloggen.
+  const r = await login(leesKoppelcode(code));
+  assert.equal(r.ok, true);
+  assert.equal(status().email, 'ik@voorbeeld.nl');
 });
 
 test('geen sleutels of project-URL in de code, en de sync kan niets wissen', () => {

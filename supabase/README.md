@@ -37,6 +37,19 @@ overschrijven.
 
 Klaar. Op een tweede apparaat herhaal je alleen stap 4.
 
+### Zonder typen: koppelcode (QR)
+
+Zet de vier gegevens in een tekstbestand buiten de repo (regels `Project-URL:`, `Publieke sleutel:`,
+`E-mail:`, `Wachtwoord app:`) en maak er een QR van:
+
+```bash
+python tools/koppelcode.py <gegevensbestand> koppelcode.png
+```
+
+Scan de QR met de camera van je telefoon: de app opent in Safari met de koppelcode. Tik **Kopieer
+koppelcode**, zet de app op je beginscherm, open hem daar en tik bij Cloud-sync op **Plak koppelcode**.
+De QR bevat je wachtwoord: gooi de afbeelding daarna weg.
+
 ## Hoe het werkt
 
 - Na elke afgevinkte set wacht de app anderhalve seconde en stuurt dan alles wat gewijzigd is. Geen
