@@ -17,9 +17,14 @@ beginscherm van je telefoon.
 
 ```bash
 python -m http.server 8765 --bind 127.0.0.1   # open http://127.0.0.1:8765
-node --test tests/                            # trainingslogica + versiecheck
+node --test tests/                            # trainingslogica, backup, sync, versiecheck
+node tools/e2e.mjs <lege map>                 # rooktest in headless Chrome (server moet draaien)
 python tools/maak_iconen.py                   # iconen opnieuw maken
+python tools/koppelcode.py <gegevens> qr.png  # koppelcode-QR voor de cloud-sync
 ```
+
+Voor een vervolgversie: [VERVOLG.md](VERVOLG.md) (architectuur, datamodel, trainingslogica, sync,
+releaseprocedure, valkuilen, ideeën).
 
 ## Nieuwe versie uitbrengen
 

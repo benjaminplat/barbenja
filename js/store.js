@@ -66,7 +66,11 @@ export function zetNaBewaar(f) { naBewaar = f; }
 
 export async function bewaar(store, ...recs) {
   const t = nu();
-  for (const r of recs) r.updated_at = t;
+  for (const r of recs) {
+    // Strikt oplopend per record: twee wijzigingen binnen dezelfde milliseconde zouden anders dezelfde
+    // tijdstempel krijgen, en dan ziet de cloud (nieuwste wint) de tweede als "niet nieuwer".
+    r.updated_at = r.updated_at && r.updated_at >= t ? new Date(Date.parse(r.updated_at) + 1).toISOString() : t;
+  }
   zetInGeheugen(store, recs);
   await opslag.schrijf(store, recs);
   naBewaar?.(store, recs);
