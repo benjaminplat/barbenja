@@ -52,7 +52,7 @@ test('standaard: eerste sessie is Push, bankblok stap 1 = 3×5 @ 52,5 kg', () =>
   const d = doelVoor(oefening('oef-bank'), T0);
   assert.equal(d.sets.length, 3);
   assert.deepEqual(d.sets[0], { gewicht: 52.5, reps: 5 });
-  assert.match(d.uitleg, /Blok 1\/6/);
+  assert.equal(d.uitleg, 'Week 1 van 6: 3 setjes van 5 herhalingen op 70% → 52,5 kg');
 });
 
 test('wachtrij schuift door en het bankblok gaat per push-sessie verder', async () => {

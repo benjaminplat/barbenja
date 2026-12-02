@@ -1,11 +1,34 @@
 import { S, lopendeSessie, oefening, setsVan, afgerondeSessies, dagenGesorteerd, bewaar, verwijder, nieuwId } from '../store.js';
-import { doelVoor, volgendeDag, startSessie, rondAf, pauzeFactor, dagenSindsLaatste } from '../progressie.js';
+import { doelVoor, volgendeDag, startSessie, rondAf, pauzeFactor, dagenSindsLaatste, BANK_BLOK, weekZin, weekGewicht, bankOefening } from '../progressie.js';
 import { esc, getal, leesGetal, tijdKort, sindsTekst, toast, startTimer, stopTimer } from '../ui.js';
 import { ELASTIEKEN } from '../schema.js';
 import { exporteer } from './instellingen.js';
 
 const BACKUP_HERINNERING_DAGEN = 14;
 let gekozenDagId = null;
+let bekekenWeek = null; // null = huidige week
+
+// ---------- 6-weekse cyclus (bovenaan) ----------
+function cadansHtml(huidig, magWisselen) {
+  if (!bankOefening()) return '';
+  const k = bekekenWeek ?? huidig;
+  const b = BANK_BLOK[k];
+  const verschil = k - huidig;
+  const status = verschil === 0 ? 'Deze week' : verschil < 0 ? 'Al gedaan deze cyclus' : `Over ${verschil} ${verschil === 1 ? 'week' : 'weken'}`;
+  const knoppen = BANK_BLOK.map((w, i) => {
+    const cls = ['week-knop', i === huidig && 'huidig', i === k && 'gekozen', i < huidig && 'gedaan'].filter(Boolean).join(' ');
+    return `<button class="${cls}" data-actie="bekijk-week" data-week="${i}" aria-pressed="${i === k}"
+      aria-label="Week ${i + 1}, ${w.titel}${i === huidig ? ', huidige week' : ''}"><span>${i + 1}</span></button>`;
+  }).join('');
+  return `<section class="cadans" aria-label="6-weekse cyclus bankdrukken">
+    <div class="cadans-kop"><span class="eyebrow">6-weekse cyclus · bankdrukken</span><span class="cadans-status">${status}</span></div>
+    <div class="weken" role="group" aria-label="Kies een week">${knoppen}</div>
+    <h2>Week ${k + 1}: ${esc(b.titel)}</h2>
+    <p class="week-zin">${esc(weekZin(b, weekGewicht(k)))}</p>
+    <p class="week-tekst">${esc(b.tekst)}</p>
+    ${magWisselen && verschil !== 0 ? `<button class="knop tekst klein links" data-actie="zet-week" data-week="${k}">Maak week ${k + 1} mijn huidige week</button>` : ''}
+  </section>`;
+}
 
 export function html() {
   const s = lopendeSessie();
@@ -44,6 +67,7 @@ function startHtml() {
   const oefs = dag.oefeningen.map(oefening).filter(Boolean);
 
   return `
+  ${cadansHtml(S.inst.bankStap % BANK_BLOK.length, true)}
   <section class="kop">
     <p class="eyebrow">${dag.id === volgende.id ? 'Volgende sessie' : 'Andere sessie gekozen'}</p>
     <h1>${esc(dag.naam)}</h1>
@@ -126,6 +150,7 @@ function sessieHtml(s) {
   const alle = setsVan(s.id);
   const klaar = alle.filter((x) => x.klaar).length;
   return `
+  ${cadansHtml((s.bankStap ?? 0) % BANK_BLOK.length, false)}
   <section class="kop">
     <p class="eyebrow">Bezig · gestart ${tijdKort(s.datum)}</p>
     <h1>${esc(s.dagNaam)}</h1>
@@ -151,11 +176,26 @@ const zoekSet = (id) => S.sets.find((x) => x.id === id);
 export const acties = {
   'kies-dag': (el) => { gekozenDagId = el.dataset.dag; },
 
+  'bekijk-week': (el) => {
+    const k = Number(el.dataset.week);
+    const huidig = (lopendeSessie()?.bankStap ?? S.inst.bankStap) % BANK_BLOK.length;
+    bekekenWeek = k === huidig ? null : k;
+  },
+
+  'zet-week': async (el) => {
+    const k = Number(el.dataset.week);
+    if (!Number.isInteger(k) || k < 0 || k >= BANK_BLOK.length) return false;
+    await bewaar('instellingen', { ...S.inst, bankStap: k });
+    bekekenWeek = null;
+    toast(`Je zit nu in week ${k + 1}: ${BANK_BLOK[k].titel}`);
+  },
+
   start: async (el) => {
     const dag = dagenGesorteerd().find((d) => d.id === el.dataset.dag);
     if (!dag) return;
     await startSessie(dag);
     gekozenDagId = null;
+    bekekenWeek = null;
     window.scrollTo(0, 0);
   },
 
@@ -207,6 +247,7 @@ export const acties = {
     const klaar = setsVan(s.id).filter((x) => x.klaar).length;
     if (!klaar && !confirm('Je hebt nog geen sets afgevinkt. Toch afronden?')) return false;
     const meldingen = await rondAf(s);
+    bekekenWeek = null;
     stopTimer();
     toast(['Sessie opgeslagen', ...meldingen].join('\n'));
     window.scrollTo(0, 0);

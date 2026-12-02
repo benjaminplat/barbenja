@@ -3,22 +3,43 @@ import { S, afgerondeSessies, setsVan, dagenGesorteerd, oefening, bewaar, nieuwI
 import { ELASTIEKEN } from './schema.js';
 import { getal, kg } from './ui.js';
 
-// Paused bankdrukken: één stap per afgeronde push-sessie (niet per kalenderweek).
+// 6-weekse cyclus voor paused bankdrukken. Eén week = één afgeronde push-sessie, zodat een gemiste
+// training de cyclus niet breekt: je gaat verder waar je was.
 export const BANK_BLOK = [
-  { pct: 0.70, sets: 3, reps: 5 },
-  { pct: 0.725, sets: 3, reps: 5 },
-  { pct: 0.75, sets: 3, reps: 4 },
-  { pct: 0.80, sets: 3, reps: 3 },
-  { pct: 0.65, sets: 3, reps: 5, deload: true },
-  { pct: 0.85, sets: 1, reps: null, test: true }, // AMRAP-test → nieuwe 1RM
+  { pct: 0.70, sets: 3, reps: 5, titel: 'Instappen',
+    tekst: 'Rustig instappen. Focus op techniek en de pauze: 1–2 tellen stil op de borst, dan pas drukken.' },
+  { pct: 0.725, sets: 3, reps: 5, titel: 'Opbouwen',
+    tekst: 'Iets zwaarder, zelfde aantal herhalingen. Elke herhaling even netjes als in week 1.' },
+  { pct: 0.75, sets: 3, reps: 4, titel: 'Zwaarder',
+    tekst: 'Een herhaling minder per set, wel zwaarder. Houd de pauze vast, ook als het zwaar wordt.' },
+  { pct: 0.80, sets: 3, reps: 3, titel: 'Piekweek',
+    tekst: 'De zwaarste week. Kwaliteit boven alles: lukt de pauze niet meer netjes, stop dan de set.' },
+  { pct: 0.65, sets: 3, reps: 5, deload: true, titel: 'Deload',
+    tekst: 'Bewust lichter, zodat je lichaam herstelt voor de test. Ook bij de andere oefeningen mag je het rustig aan doen.' },
+  { pct: 0.85, sets: 1, reps: null, test: true, titel: 'Testweek',
+    tekst: 'Na een goede warming-up één set met zoveel mogelijk nette, gepauzeerde herhalingen. De app rekent daarna je nieuwe 1RM uit en je begint weer bij week 1, met nieuwe gewichten.' },
 ];
 
 export const PAUZE_FACTOR = 0.9;
 
-export function stapLabel(b) {
-  const pct = `${getal(b.pct * 100)}%`;
-  if (b.test) return `test: 1 set max reps @ ${pct}`;
-  return `${b.sets}×${b.reps} @ ${pct}${b.deload ? ' (deload)' : ''}`;
+const pctTekst = (b) => `${getal(b.pct * 100)}%`;
+
+/** Kort, voor keuzelijsten: "Week 1: Instappen, 3×5 @ 70%". */
+export function stapLabel(b, k = BANK_BLOK.indexOf(b)) {
+  const kern = b.test ? `1 set max @ ${pctTekst(b)}` : `${b.sets}×${b.reps} @ ${pctTekst(b)}`;
+  return `Week ${k + 1}: ${b.titel}, ${kern}`;
+}
+
+/** Volzin: "3 setjes van 5 herhalingen op 70% → 52,5 kg". */
+export function weekZin(b, gewicht) {
+  if (b.test) return `1 set zoveel mogelijk nette herhalingen op ${pctTekst(b)} → ${kg(gewicht)}`;
+  return `${b.sets} setjes van ${b.reps} herhalingen op ${pctTekst(b)} → ${kg(gewicht)}`;
+}
+
+export const bankOefening = () => S.oefeningen.find((o) => o.type === 'bankblok' && !o.verwijderd);
+
+export function weekGewicht(k, factor = 1) {
+  return rond(S.inst.oneRM * BANK_BLOK[k].pct * factor, bankOefening()?.stap ?? 2.5);
 }
 
 export function rond(waarde, stap) {
@@ -75,8 +96,8 @@ export function doelVoor(oef, nuMs = Date.now()) {
     const gewicht = rond(S.inst.oneRM * b.pct * f, oef.stap);
     return {
       sets: reeks(b.sets, () => ({ gewicht, reps: b.test ? 5 : b.reps })),
-      uitleg: `Blok ${stap + 1}/${BANK_BLOK.length}: ${stapLabel(b)} = ${kg(gewicht)}`,
-      hint: pauzeHint ?? (b.test ? 'Testset: zoveel mogelijk nette reps. Daarna rekent de app je nieuwe 1RM uit.' : null),
+      uitleg: `Week ${stap + 1} van ${BANK_BLOK.length}: ${weekZin(b, gewicht)}`,
+      hint: pauzeHint,
     };
   }
 
@@ -179,7 +200,7 @@ export async function rondAf(sessie) {
         }
       }
       inst.bankStap = (sessie.bankStap + 1) % BANK_BLOK.length;
-      meldingen.push(`Bankdrukblok: volgende keer stap ${inst.bankStap + 1}/${BANK_BLOK.length}`);
+      meldingen.push(`Volgende push-sessie: week ${inst.bankStap + 1} van ${BANK_BLOK.length} (${BANK_BLOK[inst.bankStap].titel})`);
       await bewaar('instellingen', inst);
     }
   }

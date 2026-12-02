@@ -17,10 +17,10 @@ export function html() {
     </div>
   </section>
   <section class="kaart formulier">
-    <h2>Bankdrukblok</h2>
-    <label>Volgende push-sessie
+    <h2>6-weekse cyclus</h2>
+    <label>Huidige week
       <select data-veld="bankStap">
-        ${BANK_BLOK.map((b, k) => `<option value="${k}"${k === i.bankStap ? ' selected' : ''}>Stap ${k + 1}: ${esc(stapLabel(b))}</option>`).join('')}
+        ${BANK_BLOK.map((b, k) => `<option value="${k}"${k === i.bankStap ? ' selected' : ''}>${esc(stapLabel(b, k))}</option>`).join('')}
       </select>
     </label>
     <label>Lange pauze na (dagen)<input data-veld="pauzeDagen" inputmode="numeric" value="${getal(i.pauzeDagen)}"></label>
